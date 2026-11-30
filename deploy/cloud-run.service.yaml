@@ -52,8 +52,6 @@ spec:
           value: ''
         - name: PATCHUP_ADMIN_EMAILS
           value: 'REPLACE_WITH_APPROVED_ADMIN_EMAILS'
-        - name: PATCHUP_GMAIL_ENABLED
-          value: 'false'
         - name: PATCHUP_REPORT_FROM_EMAIL
           value: 'REPLACE_WITH_APPROVED_REPORT_MAILBOX'
         - name: PATCHUP_MEDIA_STORAGE
