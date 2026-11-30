@@ -60,15 +60,16 @@ test('old corridor screen has no app entry points; admin-only hub remains', () =
   assert.doesNotMatch(hub,/resolve\('merge_evidence'\)/);
   assert.match(hub,/!reviewPhotoLoaded/);
 });
-test('all hub sections use existing admin guard; sending is not added', () => {
+test('all hub sections use existing admin guard; mail delivery is separately guarded', () => {
   const server = read('server.ts');
   const route = server.slice(server.indexOf("app.get('/api/admin/hub/:section'"), server.indexOf("app.get('/api/admin/email-drafts/:reportId'"));
   assert.match(route,/if \(!await requireAdmin\(req,res\)\) return/);
   assert.match(route,/Cache-Control','private, no-store'/);
   for (const section of ADMIN_SECTIONS) assert.ok(route.includes(`section === '${section.id}'`));
   const hub = read('src/views/AdminHubView.tsx');
-  assert.match(hub,/Email sending is not connected yet/);
-  assert.match(hub,/This report has already been submitted outside PatchUp/);
+  assert.match(hub,/AdminMailDraft/);
+  assert.match(hub,/AdminMailCorrespondence/);
+  assert.match(hub,/The agency confirmed this report and the external reference is correct/);
   assert.match(hub,/caseReference\.trim\(\)/);
   assert.match(hub,/I have reliable evidence that this specific pothole has been repaired/);
 });

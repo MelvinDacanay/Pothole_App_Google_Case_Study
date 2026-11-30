@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { ProtectedImage } from '../components/ProtectedImage';
+import { AdminMailDraft, AdminMailCorrespondence } from '../components/AdminReportMail';
 import { ADMIN_SECTIONS, adminActivityLabel, adminDate, adminDraftWarning, adminReportStatus, adminRoadOwner, type AdminSection } from '../lib/adminLabels';
 
 type Item = {
@@ -101,13 +102,13 @@ export function AdminHubView() {
   function updateReport(id: string, status: ReportStatus) {
     const descriptions: Record<ReportStatus, string> = {
       ready_for_submission: 'Administrator reviewed the email and marked it ready to submit',
-      submitted: 'Administrator confirmed the report was submitted outside PatchUp',
+      submitted: 'Administrator confirmed agency submission and reference',
       acknowledged: 'Administrator confirmed an agency response',
       resolved: 'Administrator confirmed the agency case was resolved',
       unable_to_submit: 'Administrator recorded that the report could not be submitted',
     };
     const messages: Record<ReportStatus, string> = {
-      ready_for_submission: 'Report marked ready. No email was sent.', submitted: 'External submission recorded. No email was sent by PatchUp.',
+      ready_for_submission: 'Report marked ready. No email was sent.', submitted: 'Agency submission and reference recorded. This action sends no email.',
       acknowledged: 'Agency response recorded.', resolved: 'Agency case marked resolved. Individual pothole repair status is unchanged.', unable_to_submit: 'Report marked as not submitted.',
     };
     if (busy || (status === 'submitted' && (!confirmed || !caseReference.trim() || !channel))) return;
@@ -176,17 +177,18 @@ export function AdminHubView() {
 
     {section === 'drafts' && draft && <section ref={detailRef} tabIndex={-1} className="border-2 border-[#17231d] bg-white p-5 space-y-4" aria-label="Email draft">
       <div className="flex justify-between gap-3"><h2 className="text-xl font-bold">Email preview</h2><button className={btn} disabled={busy} onClick={closeDetails}>Close</button></div>
-      <p className="text-sm font-bold">{adminReportStatus(draft.status)} — not sent by PatchUp</p>
+      <p className="text-sm font-bold">{adminReportStatus(draft.status)} — official agency status</p>
       <dl className="text-sm space-y-2 break-words"><div><dt className="font-bold">From</dt><dd>{draft.from || 'Shared email not set up yet'}</dd></div><div><dt className="font-bold">To</dt><dd>{draft.to}</dd></div><div><dt className="font-bold">Subject</dt><dd>{draft.subject}</dd></div></dl>
       {draft.warnings.length > 0 && <div role="status" className="bg-amber-50 border border-amber-700 p-3 space-y-1"><strong>Please check before submitting</strong><ul className="list-disc pl-5 text-sm">{draft.warnings.map((warning, i) => <li key={i}>{adminDraftWarning(warning)}</li>)}</ul></div>}
       <div className="border-y py-4 whitespace-pre-wrap text-sm leading-relaxed">{draft.body.split('About Us:').map((part, i) => <React.Fragment key={i}>{i > 0 && <strong>About Us:</strong>}{part}</React.Fragment>)}</div>
       <h3 className="font-bold">Photos ({draft.attachments.length})</h3><div className="grid gap-3 sm:grid-cols-2">{draft.attachments.map(a => <figure key={a.number} className="border p-2">{a.url ? <ProtectedImage src={a.url} alt={`Pothole ${a.number}`} className="w-full h-56 object-contain bg-[#f4f0e5]" /> : <p>Image unavailable</p>}<figcaption className="text-sm break-words">{a.filename}<br />{a.lat.toFixed(6)}, {a.lng.toFixed(6)}</figcaption></figure>)}</div>
-      <div className="border-t pt-4 space-y-3"><h3 className="font-bold">Report submission</h3><p className="text-sm">Email sending is not connected yet. This is only a draft. You can record a report submitted separately to the agency, using its case reference.</p>
+      <div className="border-t pt-4 space-y-3"><h3 className="font-bold">Report submission</h3><p className="text-sm">Send a reviewed draft through the shared mailbox below. You can record official agency submission only after receiving a valid case reference. Recording a reference does not send an email.</p>
         {(draft.status === 'awaiting_admin_review' || draft.status === 'unable_to_submit') && <button className={primary} disabled={busy || !!draft.warnings.length || draft.attachments.length !== 5} onClick={() => updateReport(draft.reportId, 'ready_for_submission')}>Mark ready to send</button>}
+        <AdminMailDraft key={draft.reportId} reportId={draft.reportId} ready={draft.status==='ready_for_submission'} valid={!draft.warnings.length && draft.attachments.length===5} />
         {draft.status === 'ready_for_submission' && <div className="space-y-3">
           <label className="block text-sm font-semibold">Agency case reference (required)<input value={caseReference} onChange={e => setCaseReference(e.target.value)} disabled={busy} maxLength={128} className={field} placeholder="Enter the reference from ATL311 or the agency" /></label>
           <label className="block text-sm font-semibold">How was it submitted? (required)<select className={field} disabled={busy} value={channel} onChange={e => setChannel(e.target.value)}><option value="">Choose a method</option><option>ATL311 online form</option><option>Email</option><option>Phone</option><option>Other agency reporting channel</option></select></label>
-          <label className="flex gap-3 items-start text-sm"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0" disabled={busy} checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />This report has already been submitted outside PatchUp, and the reference is correct.</label>
+          <label className="flex gap-3 items-start text-sm"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0" disabled={busy} checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />The agency confirmed this report and the external reference is correct.</label>
           <button className={primary} disabled={busy || !confirmed || !caseReference.trim() || !channel} onClick={() => updateReport(draft.reportId, 'submitted')}>Record submission</button>
         </div>}
         {['awaiting_admin_review', 'ready_for_submission'].includes(draft.status) && <button className={btn + ' ml-0 sm:ml-2'} disabled={busy} onClick={() => setPendingReportAction({ id: draft.reportId, status: 'unable_to_submit', question: 'Mark this report as not submitted? It will remain in Email Drafts so you can review it later.' })}>Unable to submit</button>}
@@ -194,6 +196,7 @@ export function AdminHubView() {
       </div>
     </section>}
 
+    {section === 'sent' && <AdminMailCorrespondence />}
     {section === 'sent' && selected && <section ref={detailRef} tabIndex={-1} className={panel} aria-label="Report status">
       <div className="flex justify-between gap-3"><h2 className="text-xl font-bold">Report: {selected.streetName || 'Street not confirmed'}</h2><button className={btn} disabled={busy} onClick={closeDetails}>Close</button></div>
       <p>{adminReportStatus(selected.status)}</p><p className="text-sm break-words">Agency reference: {selected.externalReference || 'Not recorded'}</p>

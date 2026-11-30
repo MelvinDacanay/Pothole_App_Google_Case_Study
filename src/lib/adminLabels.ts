@@ -55,6 +55,10 @@ export function adminActivityLabel(action?: string, after?: string): string {
       return status === 'submitted' ? 'Report submission recorded' : status === 'acknowledged' ? 'Agency response recorded' : status === 'resolved' ? 'Agency case resolved' : status === 'ready_for_submission' ? 'Report marked ready' : status === 'unable_to_submit' ? 'Report could not be submitted' : status === 'closed' ? 'Report closed' : 'Report updated';
     }
     case 'segment_reassign': case 'segment_merge': case 'segment_split': return 'Street locations updated';
+    case 'report_email_attempt': return 'Email delivery authorized';
+    case 'report_email_sent': return 'Community email sent';
+    case 'report_email_escalated': return 'Escalation email sent';
+    case 'report_email_uncertain': return 'Email delivery needs verification';
     case 'sheet_export': return 'Report exported';
     default: return 'Administrative update';
   }

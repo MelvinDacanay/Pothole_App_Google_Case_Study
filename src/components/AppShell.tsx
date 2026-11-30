@@ -1,22 +1,20 @@
 import React from 'react';
-import { Award, Camera, FolderOpen, Gamepad2, Home, ShieldCheck, User as UserIcon } from 'lucide-react';
+import { Award, Camera, Gamepad2, Home, ShieldCheck, User as UserIcon } from 'lucide-react';
 import { NotificationBell } from './NotificationBell';
 import { useAuth } from '../context/AuthContext';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { OfflineBanner } from './OfflineBanner';
 
-export type NavTab = 'home' | 'map' | 'capture' | 'cases' | 'leaderboard' | 'arcade' | 'profile' | 'admin';
+export type NavTab = 'home' | 'map' | 'capture' | 'leaderboard' | 'arcade' | 'profile' | 'admin';
 
 interface AppShellProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
-  onViewCase?: (caseId: string) => void;
   children: React.ReactNode;
 }
 
 const DESKTOP_NAV_ITEMS: { id: NavTab; label: string; mobileLabel: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'home', label: 'Home', mobileLabel: 'Home', icon: Home },
-  { id: 'cases', label: 'My Cases', mobileLabel: 'Cases', icon: FolderOpen },
   { id: 'leaderboard', label: 'Leaderboard', mobileLabel: 'Ranks', icon: Award },
   { id: 'arcade', label: 'Arcade', mobileLabel: 'Arcade', icon: Gamepad2 },
   { id: 'profile', label: 'Profile', mobileLabel: 'Profile', icon: UserIcon },
@@ -24,19 +22,17 @@ const DESKTOP_NAV_ITEMS: { id: NavTab; label: string; mobileLabel: string; icon:
 
 const MOBILE_NAV_ITEMS: typeof DESKTOP_NAV_ITEMS = [
   { id: 'home', label: 'Home', mobileLabel: 'Home', icon: Home },
-  { id: 'cases', label: 'My Cases', mobileLabel: 'Cases', icon: FolderOpen },
   { id: 'leaderboard', label: 'Leaderboard', mobileLabel: 'Ranks', icon: Award },
   { id: 'capture', label: 'Capture', mobileLabel: 'Snap', icon: Camera },
   { id: 'arcade', label: 'Arcade', mobileLabel: 'Arcade', icon: Gamepad2 },
   { id: 'profile', label: 'Profile', mobileLabel: 'Profile', icon: UserIcon },
 ];
 
-export const AppShell: React.FC<AppShellProps> = ({ activeTab, onSelectTab, onViewCase, children }) => {
+export const AppShell: React.FC<AppShellProps> = ({ activeTab, onSelectTab, children }) => {
   const { user, publicProfile, isSigningIn, signIn, isAdmin } = useAuth();
   const bell = user ? (
     <NotificationBell
       user={user}
-      onViewCase={(caseId) => onViewCase?.(caseId)}
       onReviewFriends={() => onSelectTab('profile')}
     />
   ) : null;

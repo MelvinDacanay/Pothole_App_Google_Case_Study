@@ -1,6 +1,5 @@
 import { hasRedaction, redactionEnabled } from './server/photoRedaction.ts';
-import { CASE_NOTIFICATION_TYPES, COMMUNITY_NOTIFICATION_TYPES, isReadableNotification } from './src/lib/communityNotifications.ts';
-import { registerCaseRoutes } from './server/caseRoutes.ts';
+import { COMMUNITY_NOTIFICATION_TYPES, isCommunityNotification } from './src/lib/communityNotifications.ts';
 import { isIndependentRecord, reportsEnabled, exportRows, isNewReportGroup } from './server/locationPolicy.ts';
 import { SharedReadCache } from './server/sharedReadCache.ts';
 import {publicPothole,publicEvidence,publicActivity,canDisplayPothole,isPublicActivity} from './server/publicCommunity.ts';
@@ -9,6 +8,8 @@ import { decodeUpload, PHOTO_PRIVACY_VERSION } from './server/photoPrivacy.ts';
 import { lookupGoogleStreet } from './server/googleGeocoding.ts';
 import { lookupCityRoad, lookupTigerRoad, confirmRoad } from './server/roadLocation.ts';
 import { buildReportDraft } from './server/adminDraft.ts';
+import { registerReportMailRoutes, ReportMailError } from './server/reportMailRoutes.ts';
+import type { MailDraft, ReportAttachment } from './server/reportMailPolicy.ts';
 import 'dotenv/config';
 import { CONSENT_VERSION, hasAccountConsent, saveAccountConsent, validConsentRequest } from './server/consent.ts';
 import express from 'express';
@@ -1249,8 +1250,8 @@ async function startServer() {
     try {
       const itemsCol = serverDb.collection('notifications').doc(decoded.uid).collection('items');
       if (markAll) {
-        const unreadSnap = await itemsCol.where('read', '==', false).where('type','in',[...COMMUNITY_NOTIFICATION_TYPES, ...CASE_NOTIFICATION_TYPES]).limit(50).get();
-        const visible=unreadSnap.docs.filter(d=>isReadableNotification(d.data().type));
+        const unreadSnap = await itemsCol.where('read', '==', false).where('type','in',[...COMMUNITY_NOTIFICATION_TYPES]).limit(50).get();
+        const visible=unreadSnap.docs.filter(d=>isCommunityNotification(d.data().type));
         if (visible.length) {
           const batch = serverDb.batch();
           visible.forEach((d) => {
@@ -1268,7 +1269,7 @@ async function startServer() {
       }
 
       const item=await itemsCol.doc(notificationId).get();
-      if(!isReadableNotification(item.data()?.type)){res.status(404).json({error:'Notification not available.'});return;}
+      if(!isCommunityNotification(item.data()?.type)){res.status(404).json({error:'Notification not available.'});return;}
       await itemsCol.doc(notificationId).update({
         read: true,
         updatedAt: FieldValue.serverTimestamp(),
@@ -1433,34 +1434,44 @@ async function startServer() {
   app.get('/api/admin/email-drafts/:reportId', async (req,res) => {
     if (!await requireAdmin(req,res)) return;
     res.set('Cache-Control','private, no-store');
-    const db=getServerFirestore()!, id=req.params.reportId;
-    if (!SAFE_ID_REGEX.test(id)) {res.status(400).json({error:'Invalid report ID.'});return;}
     try {
+      const {files, ...draft}=await prepareReportMail(req.params.reportId);
+      res.json(draft);
+    } catch(e) {
+      if(e instanceof ReportMailError){res.status(e.status).json({error:e.message});return;}
+      res.status(500).json({error:'Unable to generate email draft.'});
+    }
+  });
+
+  async function prepareReportMail(id:string, allowSent=false):Promise<MailDraft> {
+    const db=getServerFirestore()!;
+    if (!SAFE_ID_REGEX.test(id)) throw new ReportMailError(400,'Invalid report ID.');
       const snap=await db.collection('reports').doc(id).get();
       const report=snap.data();
-      if (!report || !['awaiting_admin_review','ready_for_submission','unable_to_submit'].includes(report.status)) {res.status(404).json({error:'Draft no longer pending.'});return;}
-      if(!isNewReportGroup(report)&&!reportsEnabled()){res.status(409).json({error:'Verify the street location before opening this older draft.'});return;}
+      if (!report || !['awaiting_admin_review','ready_for_submission','unable_to_submit',...(allowSent?['submitted']:[])].includes(report.status)) {throw new ReportMailError(404,'Draft no longer pending.');}
+      if(!isNewReportGroup(report)&&!reportsEnabled()){throw new ReportMailError(409,'Verify the street location before opening this older draft.');}
       const ids: string[]=report.snapshotPotholeIds;
-      if(!Array.isArray(ids)||ids.length<5||ids.length>100||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!SAFE_ID_REGEX.test(id))){res.status(409).json({error:'Report needs five different verified potholes.'});return;}
+      if(!Array.isArray(ids)||ids.length<5||ids.length>100||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!SAFE_ID_REGEX.test(id))){throw new ReportMailError(409,'Report needs five different verified potholes.');}
       const photos=ids.length?await db.getAll(...ids.map(id=>db.collection('potholes').doc(id))):[];
-      if(photos.length!==ids.length||photos.some(p=>!isIndependentRecord(p.data())||p.data()?.segmentId!==report.segmentId)){res.status(409).json({error:'Report location provenance is incomplete.'});return;}
+      if(photos.length!==ids.length||photos.some(p=>!isIndependentRecord(p.data())||p.data()?.segmentId!==report.segmentId)){throw new ReportMailError(409,'Report location provenance is incomplete.');}
       const safeStreet=String(photos[0]?.data()?.streetName||'');
-      if(!safeStreet||photos.some(p=>normalizeStreetName(String(p.data()?.streetName||''))!==normalizeStreetName(safeStreet))){res.status(409).json({error:'Independent street match required for every report member.'});return;}
+      if(!safeStreet||photos.some(p=>normalizeStreetName(String(p.data()?.streetName||''))!==normalizeStreetName(safeStreet))){throw new ReportMailError(409,'Independent street match required for every report member.');}
       const draft=buildReportDraft({...report,streetName:safeStreet},photos.filter(p=>p.exists).map(p=>({...p.data(),potholeId:p.id})),(process.env.PATCHUP_REPORT_FROM_EMAIL||'').trim());
       const media=draft.attachments.length?await db.getAll(...draft.attachments.map(a=>db.collection('mediaObjects').doc(a.mediaId))):[];
       const attachments=[];
+      const files:ReportAttachment[]=[];
       for(const [i,a] of draft.attachments.entries()){
         const m=media[i]?.data(); const p=photos.find(p=>p.id===a.potholeId)?.data(); const type=String(m?.contentType||'');
         let valid=false;
-        try {if(isReadableMedia(m)&&hasRedaction(m)&&m.ownerId===p?.primaryContributorUid){await loadMediaBytes(a.mediaId,m);valid=true;}}catch{/* missing or malformed photo */}
+        try {if(isReadableMedia(m)&&hasRedaction(m)&&m.ownerId===p?.primaryContributorUid){const prepared=await loadMediaBytes(a.mediaId,m);files.push({number:a.number,buffer:prepared.buffer,contentType:prepared.contentType});valid=true;}}catch{/* missing or malformed photo */}
         if(!valid) draft.warnings.push(`Pothole ${a.number}: image unavailable.`);
         const ext='jpg';
         if(m?.privacyVersion!==PHOTO_PRIVACY_VERSION)draft.warnings.push(`Pothole ${a.number}: older photo; review visible personal details before sharing.`);
         attachments.push({...a,filename:`pothole-${a.number}.${ext}`,url:valid?`/api/media/${a.mediaId}`:null});
       }
-      res.json({...draft,attachments,reportId:id,status:report.status});
-    } catch {res.status(500).json({error:'Unable to generate email draft.'});}
-  });
+      return {...draft,attachments,files,reportId:id,status:report.status,streetName:safeStreet};
+  }
+  registerReportMailRoutes(app,{requireAdmin,getDb:getServerFirestore,prepareDraft:prepareReportMail});
 
   app.get('/api/admin/overview', async (req, res) => {
     const adminCtx = await requireAdmin(req, res);
@@ -1904,10 +1915,52 @@ async function startServer() {
     }
   });
 
-  registerCaseRoutes(app, {
-    verifyBearerToken,
-    getServerFirestore,
-    isFirestoreReady: () => adminFirestoreReady,
+  app.get('/api/profile/:uid', async (req, res) => {
+    const decoded = await verifyBearerToken(req, res, false);
+    if (!decoded) return;
+    res.set('Cache-Control','private, no-store');
+    const { uid } = req.params;
+    if (!SAFE_ID_REGEX.test(uid)) {
+      res.status(400).json({ error: 'Invalid profile id.' });
+      return;
+    }
+    const serverDb = getServerFirestore();
+    if (!serverDb || !adminFirestoreReady) {
+      res.status(503).json({ error: 'Server Firestore database unavailable.' });
+      return;
+    }
+    try {
+      const snap = await serverDb.collection('users').doc(uid).get();
+      if (!snap.exists) {
+        res.status(404).json({ error: 'Profile not found.' });
+        return;
+      }
+      const user = snap.data()!;
+      if (uid !== decoded.uid && user.showOnLeaderboard !== true) {
+        res.status(404).json({ error: 'Profile not found.' });
+        return;
+      }
+      const joinedAt = user.joinedAt as Timestamp | undefined;
+      res.json({
+        profile: {
+          uid: String(user.uid),
+          username: String(user.username || ''),
+          displayName: String(user.displayName || ''),
+          ...(typeof user.photoURL === 'string' ? { photoURL: user.photoURL } : {}),
+          ...(user.shareNeighborhood === true && typeof user.homeNeighborhood === 'string'
+            ? { homeNeighborhood: user.homeNeighborhood }
+            : {}),
+          distinctPotholeCount: Number(user.distinctPotholeCount || 0),
+          evidenceCount: Number(user.evidenceCount || 0),
+          unlockedBadgesCount: Number(user.unlockedBadgesCount || 0),
+          ...(joinedAt?.toMillis ? { joinedAtMillis: joinedAt.toMillis() } : {}),
+        },
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: 'Unable to load profile.',
+      });
+    }
   });
 
   // Catch-all for unknown /api routes so SPA fallback never masks API 404s
