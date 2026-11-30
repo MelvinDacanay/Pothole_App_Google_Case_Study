@@ -129,16 +129,10 @@ service cloud.firestore {
       && isValidId(data.notificationId)
       && data.uid == uid
       && isValidId(data.uid)
-      && (
-        data.type in [
-          'friend_request', 'friend_accepted', 'badge_unlocked', 'leaderboard_milestone'
-        ]
-        || data.type in [
-          'case_awaiting_ref', 'case_deadline_approaching', 'case_deadline_passed',
-          'case_personal_reminder', 'case_agency_closed', 'case_repair_verified',
-          'case_followup_ref_saved'
-        ]
-      )
+      && data.type in [
+        'friend_request', 'friend_accepted', 'badge_unlocked',
+        'leaderboard_milestone'
+      ]
       && data.title is string && data.title.size() >= 1 && data.title.size() <= 96
       && data.body is string && data.body.size() >= 1 && data.body.size() <= 240
       && (!('relatedId' in data) || (data.relatedId is string && data.relatedId.size() <= 128))
@@ -182,6 +176,9 @@ service cloud.firestore {
     }
 
     // Consolidated 5-distinct-pothole community report cycles (server-written only)
+    match /potholeCases/{caseId} { allow read, write: if false; }
+    match /reportMail/{reportId} { allow read, write: if false; }
+
     match /reports/{reportId} {
       allow get, list: if false;
       allow create, update, delete: if false;
@@ -230,18 +227,7 @@ service cloud.firestore {
     }
 
     function isCommunityNotification() {
-      return existing().type in [
-          'friend_request', 'friend_accepted', 'badge_unlocked', 'leaderboard_milestone'
-        ]
-        || existing().type in [
-          'case_awaiting_ref', 'case_deadline_approaching', 'case_deadline_passed',
-          'case_personal_reminder', 'case_agency_closed', 'case_repair_verified',
-          'case_followup_ref_saved'
-        ];
-    }
-
-    match /potholeCases/{caseId} {
-      allow read, write: if false;
+      return existing().type in ['friend_request', 'friend_accepted', 'badge_unlocked', 'leaderboard_milestone'];
     }
 
     // Per-user in-app notifications (owner read; owner may mark read; server creates)

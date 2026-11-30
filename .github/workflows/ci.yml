@@ -24,6 +24,7 @@ jobs:
 
     env:
       CI: true
+      PATCHUP_GMAIL_ENABLED: "false"
       PATCHUP_IMAGE_AI_ENABLED: "false"
       PATCHUP_AUTO_ACCEPT: "false"
       PATCHUP_CITY_ROADS_ENABLED: "false"

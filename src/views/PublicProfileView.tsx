@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Loader2, MapPin, UserX } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { PublicContributorProfile } from '../lib/maps';
-import { formatDate } from '../lib/caseFormat';
+import { ProtectedImage } from '../components/ProtectedImage';
+const formatDate = (ms:number) => Number.isFinite(ms) && Math.abs(ms)<=8.64e15 ? new Date(ms).toLocaleDateString() : 'Date unavailable';
 
 interface PublicProfileViewProps {
   uid: string;
@@ -24,7 +25,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({ uid, onBac
       .getIdToken()
       .then((token) =>
         fetch(`/api/profile/${encodeURIComponent(uid)}`, {
-          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store', headers: { Authorization: `Bearer ${token}` },
         })
       )
       .then(async (res) => {
@@ -33,6 +34,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({ uid, onBac
         if (res.status === 404) return setState('not_found');
         if (!res.ok) return setState('error');
         const data = (await res.json()) as { profile?: PublicContributorProfile };
+        if (cancelled) return;
         if (!data.profile) return setState('error');
         setProfile(data.profile);
         setState('ready');
@@ -82,7 +84,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({ uid, onBac
         <div className="bg-white rounded-2xl border border-[#E8DFC5] p-6 sm:p-8 space-y-6">
           <div className="flex items-center gap-4">
             {profile.photoURL ? (
-              <img
+              <ProtectedImage
                 src={profile.photoURL}
                 alt={profile.displayName}
                 referrerPolicy="no-referrer"
@@ -107,14 +109,14 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({ uid, onBac
           </div>
 
           <div className="grid grid-cols-3 gap-3">
-            <Stat value={profile.distinctPotholeCount} label="Potholes reported" accent />
+            <Stat value={profile.distinctPotholeCount} label="Potholes documented" accent />
             <Stat value={profile.evidenceCount} label="Evidence" />
             <Stat value={profile.unlockedBadgesCount} label="Badges" />
           </div>
 
           <p className="text-[11px] text-[#6E6978] inline-flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 text-[#4CB729]" />
-            Counts are server-verified distinct reports — drafts and private cases aren’t shown.
+            Counts reflect server-verified community contributions, not agency reports.
           </p>
 
           {profile.joinedAtMillis && (

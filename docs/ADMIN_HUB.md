@@ -3,8 +3,8 @@
 Admin Hub is accessible only to verified accounts on the server-side `PATCHUP_ADMIN_EMAILS` allowlist. See [production identity](PRODUCTION_IDENTITY.md). The current interface has Photo Reviews, Email Drafts, Sent Reports, Confirm Repairs and Activity History. Ordinary users do not see agency reports or repair status.
 
 - **Photo Reviews:** inspect redacted evidence and provide an approval/rejection reason. Duplicate candidates require careful review; pending submissions earn no credit. Older photos without redaction proof cannot be approved until safely replaced or remediated.
-- **Email Drafts:** five distinct qualifying approved potholes near each other on a street prepare an internal draft. Drafts contain independently sourced street/location, evidence and warnings. Confirm jurisdiction and all attachments before manually sending to ATL311 or the responsible agency. `PATCHUP_REPORT_FROM_EMAIL` configures the shared reporting mailbox. No Gmail API delivery is implemented.
-- **Sent Reports:** track confirmed external submission and agency responses; closing a case is not proof of physical repair.
+- **Email Drafts:** five distinct qualifying approved potholes near each other on a street prepare an internal draft. Drafts contain independently sourced street/location, evidence and warnings. Confirm jurisdiction and all attachments. City reports can be sent through the dedicated PatchUp Gmail integration when explicitly enabled; other jurisdictions stay manual. `PATCHUP_REPORT_FROM_EMAIL` configures the shared reporting mailbox. See [report email operations](REPORT_MAIL.md).
+- **Sent Reports:** track confirmed external submission and agency responses. Email correspondence is a separate private panel for Gmail delivery, reply checks and manual follow-up; Gmail acceptance is not an agency case reference. Closing a case is not proof of physical repair.
 - **Confirm Repairs:** private administrative action requiring reliable evidence and a reason. Repair tracking is not shown on ordinary community pins or feeds.
 - **Activity History:** recent audited actions.
 

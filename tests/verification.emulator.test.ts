@@ -221,9 +221,12 @@ test('real local Firestore emulator: stale admin claims and enrollment cannot gr
     await db.collection('reports').doc(id).set({ status: 'awaiting_admin_review' });
     await db.collection('submissions').doc(id).set({ userId: 'different-user' });
     await db.collection('submissions').doc(`own_${id}`).set({ userId: uid });
-    for (const [collection, key] of [['admins', uid], ['adminAudit', id], ['reports', id], ['submissions', id]]) {
+    await db.collection('reportMail').doc(id).set({reportId:id,private:true});
+    await db.collection('potholeCases').doc(id).set({userId:uid});
+    for (const [collection, key] of [['admins', uid], ['adminAudit', id], ['reports', id], ['reportMail', id], ['potholeCases', id], ['submissions', id]]) {
       await assert.rejects(clientGetDoc(clientDoc(clientDb, collection, key)), (err: { code?: string }) => err.code === 'permission-denied');
     }
+    for (const collection of ['reportMail','potholeCases']) await assert.rejects(clientSetDoc(clientDoc(clientDb,collection,id),{fake:true}),(err:{code?:string})=>err.code==='permission-denied');
     assert.equal((await clientGetDoc(clientDoc(clientDb, 'submissions', `own_${id}`))).exists(), true);
   } finally {
     await deleteClientApp(clientApp);

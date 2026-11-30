@@ -5,18 +5,15 @@ import { useNotifications } from '../hooks/useSocial';
 
 interface NotificationBellProps {
   user: User | null;
-  onViewCase: (caseId: string) => void;
   onReviewFriends: () => void;
 }
 
 /**
  * Header bell that surfaces the SAME notification collection as Home — this is
- * not a second inbox. Items can be marked read; case alerts deep-link to the
- * related case. Notifications themselves are created server-side, never here.
+ * not a second inbox. Items can be marked read; only ordinary community notifications are shown. Notifications themselves are created server-side, never here.
  */
 export const NotificationBell: React.FC<NotificationBellProps> = ({
   user,
-  onViewCase,
   onReviewFriends,
 }) => {
   const { notifications, unreadCount, markRead, markAllRead } = useNotifications(user);
@@ -73,7 +70,6 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
           ) : (
             <div className="divide-y divide-[#E8DFC5] max-h-96 overflow-y-auto">
               {notifications.slice(0, 20).map((item) => {
-                const isCase = item.type.startsWith('case_');
                 return (
                   <div
                     key={item.notificationId}
@@ -84,18 +80,6 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                     <div className="min-w-0">
                       <div className="font-semibold text-[#2D2B35]">{item.title}</div>
                       <p className="text-[#4B4646] mt-0.5 leading-relaxed">{item.body}</p>
-                      {isCase && item.relatedId && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onViewCase(item.relatedId!);
-                            setOpen(false);
-                          }}
-                          className="mt-1.5 text-[11px] font-semibold text-[#4CB729] hover:underline"
-                        >
-                          View related case →
-                        </button>
-                      )}
                       {item.type === 'friend_request' && (
                         <button
                           type="button"
