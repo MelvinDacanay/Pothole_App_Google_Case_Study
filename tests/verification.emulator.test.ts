@@ -288,7 +288,6 @@ test('account deletion removes personal records, retains only approved privacy-p
   try {
     await Promise.all([
       db.doc(`users/${uid}`).set({uid,username:'tester',displayName:'Tester'}),
-      db.doc(`users/${uid}/private/account`).set({uid,email:'test@example.test'}),
       db.doc(`admins/${uid}`).set({uid}),
       db.doc(`activityFeed/${id}`).set({actorUid:uid,actorUsername:'tester'}),
       db.doc(`friendships/${pair}`).set({participantUids:[uid,other]}),
@@ -298,14 +297,24 @@ test('account deletion removes personal records, retains only approved privacy-p
       db.doc(`mediaObjects/${med}`).set({ownerId:uid,state:'ready',contentType:'image/jpeg',sanitizerVersion:SANITIZER_VERSION,privacyVersion:PHOTO_PRIVACY_VERSION,imageHash:hash,...redactionFields(hash)}),
       db.doc(`mediaObjects/${bad}`).set({ownerId:uid,state:'ready',contentType:'image/jpeg'}),
     ]);
+    const {serverTimestamp}=await import('firebase/firestore');
+    const accountRef=clientDoc(clientDb,'users',uid,'private','account');
+    const accountData=()=>({uid,email:'test@example.test',notificationsEnabled:true,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+    // Positive control: the exact client create must work before the fence exists.
+    await clientSetDoc(accountRef,accountData());
+    assert.equal((await db.doc(`users/${uid}/private/account`).get()).exists,true);
     await saveAccountConsent(db,uid);
     await assert.rejects(deleteUserAccountAndPersonalData({serverDb:db,adminAuth:auth,uid}),/Authentication account deletion failed/);
     assert.equal((await accountDeletionRef(db,uid).get()).exists,true);
     await assert.rejects(saveAccountConsent(db,uid),/deletion/);
-    const {serverTimestamp}=await import('firebase/firestore');
-    await assert.rejects(clientSetDoc(clientDoc(clientDb,'users',uid,'private','account'),{uid,email:'test@example.test',notificationsEnabled:true,createdAt:serverTimestamp(),updatedAt:serverTimestamp()}),(e:{code?:string})=>e.code==='permission-denied');
+    assert.equal((await db.doc(`accountDeletionLocks/${uid}`).get()).exists,true);
+    assert.equal((await db.doc(`users/${uid}/private/account`).get()).exists,false);
+    await assert.rejects(clientSetDoc(accountRef,accountData()),(e:{code?:string})=>e.code==='permission-denied');
+    await assert.rejects(clientSetDoc(clientDoc(clientDb,'users',uid),{uid,username:'tester',displayName:'Tester',joinedAt:serverTimestamp(),updatedAt:serverTimestamp(),distinctPotholeCount:0,evidenceCount:0,unlockedBadgesCount:0,showOnLeaderboard:true,shareNeighborhood:true}),(e:{code?:string})=>e.code==='permission-denied');
     fail=false;
     assert.equal((await deleteUserAccountAndPersonalData({serverDb:db,adminAuth:auth,uid})).authDeleted,true);
+    assert.ok((await db.doc(`accountDeletionLocks/${uid}`).get()).data()?.expiresAt);
+    await assert.rejects(clientSetDoc(accountRef,accountData()),(e:{code?:string})=>e.code==='permission-denied');
     for(const path of [`users/${uid}`,`users/${uid}/private/account`,`users/${uid}/private/consent`,`admins/${uid}`,`activityFeed/${id}`,`friendships/${pair}`,`notifications/${other}/items/${id}`,`mediaObjects/${bad}`]) assert.equal((await db.doc(path).get()).exists,false,path);
     assert.equal((await db.doc(`mediaObjects/${med}`).get()).data()?.ownerId,'deleted_contributor');
     assert.equal((await db.doc(`potholes/${pot}`).get()).data()?.lat,33.75);

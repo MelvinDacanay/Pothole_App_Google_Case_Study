@@ -27,7 +27,7 @@ service cloud.firestore {
 
     function isVerifiedUser() {
       return isSignedIn() && request.auth.token.email_verified == true
-        && !exists(/databases/$(database)/documents/accountDeletionLocks/$(hashing.sha256(request.auth.uid).toHexString()));
+        && !exists(/databases/$(database)/documents/accountDeletionLocks/$(request.auth.uid));
     }
 
     function isOwner(uid) {

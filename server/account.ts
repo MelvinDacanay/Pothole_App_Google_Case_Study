@@ -172,7 +172,7 @@ export async function deleteUserAccountAndPersonalData(params: {
   try { await adminAuth.deleteUser(uid); }
   catch (err) { if ((err as { code?: string }).code !== 'auth/user-not-found') throw new Error('Authentication account deletion failed. Retry account deletion.'); }
   try {
-    // Retain a hash-only fence long enough for old ID tokens to expire. Configure
+    // Retain a UID-keyed security fence long enough for old ID tokens to expire. Configure
     // Firestore TTL on expiresAt; if TTL/finalization fails, the safer fence stays.
     await fence.set({ completedAt: FieldValue.serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000) }, { merge: true });
   } catch { console.warn('Account deletion fence finalization failed; the security fence remains.'); }
