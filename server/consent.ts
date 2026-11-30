@@ -1,16 +1,9 @@
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { CONSENT_VERSION, consentAccepted } from '../src/lib/accountConsentPolicy.ts';
+import { assertAccountNotDeleting } from './accountDeletionFence.ts';
 
-export const CONSENT_VERSION = '2026-11-27-v4-redaction';
-export function consentAccepted(value: unknown): boolean {
-  if (!value || typeof value !== 'object') return false;
-  const v = value as Record<string, unknown>;
-  return v.ageConfirmed === true && v.aiConsent === true && v.termsAccepted === true && v.version === CONSENT_VERSION;
-}
-export function validConsentRequest(value: unknown): boolean {
-  if (!value || typeof value !== 'object') return false;
-  const v = value as Record<string, unknown>;
-  return v.ageConfirmed === true && v.aiConsent === true && v.termsAccepted === true && v.version === CONSENT_VERSION;
-}
+export { CONSENT_VERSION, consentAccepted };
+export const validConsentRequest = consentAccepted;
 function consentRef(db: Firestore, uid: string) {
   return db.collection('users').doc(uid).collection('private').doc('consent');
 }
@@ -20,9 +13,10 @@ export async function hasAccountConsent(db: Firestore, uid: string): Promise<boo
 export async function saveAccountConsent(db: Firestore, uid: string): Promise<void> {
   const ref = consentRef(db, uid);
   await db.runTransaction(async tx => {
+    await assertAccountNotDeleting(tx, db, uid);
     const snap = await tx.get(ref);
     if (!consentAccepted(snap.data())) tx.set(ref, {
-      ageConfirmed: true, aiConsent: true, termsAccepted:true, version: CONSENT_VERSION,
+      ageConfirmed: true, termsAccepted: true, version: CONSENT_VERSION,
       acceptedAt: FieldValue.serverTimestamp(),
     });
   });

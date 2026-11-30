@@ -52,18 +52,18 @@ test('completed negatives and uncertain observations cannot be auto-accepted eve
 test('durable daily submission budget includes manual appeals and never consumes denied verification',async()=>{settings();process.env.PATCHUP_SUBMISSION_USER_DAILY_LIMIT='1';try{const db=new StrictDb();seed(db);const v=await verify(db);await commitVerifiedSubmission(db.asFirestore(),input(v,'provisional_review'));db.put('mediaObjects/med2',{ownerId:'u1',contentType:'image/jpeg',data:fixture(2),...redactionFields(prepareImage(fixture(2),'image/jpeg').imageHash)});const v2=await verify(db,'u1','med2',fixture(2));await assert.rejects(commitVerifiedSubmission(db.asFirestore(),input(v2,'provisional_review','sub2')),/Daily photo submission limit/);assert.equal(db.read(`imageVerifications/${v2.verificationId}`)?.consumedSubmissionId,null);}finally{delete process.env.PATCHUP_SUBMISSION_USER_DAILY_LIMIT;}});
 
 import { CONSENT_VERSION, consentAccepted, validConsentRequest } from '../server/consent.ts';
-test('account consent requires both explicit confirmations and current version', () => {
+test('account agreement requires age and terms, and rejects stale versions', () => {
   for (const ageConfirmed of [false, true, 'true', undefined]) {
-    for (const aiConsent of [false, true, 'true', undefined]) {
-      const value = {ageConfirmed, aiConsent, termsAccepted:true, version: CONSENT_VERSION};
-      const expected = ageConfirmed === true && aiConsent === true;
+    for (const termsAccepted of [false, true, 'true', undefined]) {
+      const value = {ageConfirmed, termsAccepted, version: CONSENT_VERSION};
+      const expected = ageConfirmed === true && termsAccepted === true;
       assert.equal(consentAccepted(value), expected);
       assert.equal(validConsentRequest(value), expected);
     }
   }
   assert.equal(consentAccepted(null), false);
   assert.equal(consentAccepted({ageConfirmed:true, aiConsent:true, version:CONSENT_VERSION}),false);
-  assert.equal(consentAccepted({ageConfirmed:true, aiConsent:true, version:'old'}), false);
+  assert.equal(consentAccepted({ageConfirmed:true, aiConsent:true, termsAccepted:true, version:'2026-11-27-v4-redaction'}), false);
 });
 
 test('durable per-user minute ceiling and invalid counters fail closed before inference',async()=>{

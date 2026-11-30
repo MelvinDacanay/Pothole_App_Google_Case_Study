@@ -1,3 +1,4 @@
+import { assertAccountNotDeleting } from './accountDeletionFence.ts';
 import { Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { isWithinAtlantaMetro, normalizeStreetName, type JurisdictionType } from './geo.ts';
 import { requireIndependentSource, isIndependentRecord, LOCATION_POLICY_VERSION, type IndependentStreetSource } from './locationPolicy.ts';
@@ -29,6 +30,9 @@ export function matchCityRoad(features:unknown,lat:number,lng:number):RoadMatch|
   return {streetName:best.streetName,jurisdiction:best.jurisdiction,streetSource:best.streetSource};
 }
 const refFor=(db:Firestore,uid:string,lat:number,lng:number)=>db.collection('roadLookups').doc(hashBytes(JSON.stringify([uid,lat,lng])));
+async function saveRoadProof(db:Firestore,uid:string,lat:number,lng:number,match:RoadMatch) {
+  await db.runTransaction(async tx=>{await assertAccountNotDeleting(tx,db,uid);tx.set(refFor(db,uid,lat,lng),{...match,locationPolicyVersion:LOCATION_POLICY_VERSION,ownerId:uid,expiresAt:Timestamp.fromMillis(Date.now()+15*60_000)});});
+}
 export async function lookupCityRoad(db:Firestore,uid:string,lat:number,lng:number,fetcher:typeof fetch=fetch):Promise<RoadMatch|null> {
   if(process.env.PATCHUP_CITY_ROADS_ENABLED!=='true'||process.env.PATCHUP_CITY_ROADS_REUSE_APPROVED!=='true'||!isWithinAtlantaMetro(lat,lng))return null;
   const url=new URL(CITY_ROAD_URL);
@@ -40,7 +44,7 @@ export async function lookupCityRoad(db:Firestore,uid:string,lat:number,lng:numb
     const raw=await response.text();if(raw.length>1_000_000)return null;
     const data=JSON.parse(raw);if(data.error||data.exceededTransferLimit)return null;
     const match=matchCityRoad(data.features,lat,lng);if(!match)return null;
-    await refFor(db,uid,lat,lng).set({...match,locationPolicyVersion:LOCATION_POLICY_VERSION,ownerId:uid,expiresAt:Timestamp.fromMillis(Date.now()+15*60_000)});
+    await saveRoadProof(db,uid,lat,lng,match);
     return match;
   }catch{return null;}
 }
@@ -49,7 +53,7 @@ let localRoads: TigerRoad[] | undefined;
 export async function lookupTigerRoad(db:Firestore,uid:string,lat:number,lng:number):Promise<RoadMatch|null>{
   const path=process.env.PATCHUP_TIGER_ROADS_FILE;if(!path||!isWithinAtlantaMetro(lat,lng))return null;
   try{if(!localRoads){const raw=JSON.parse(readFileSync(path,'utf8'));if(raw.source!=='US Census Bureau TIGER/Line 2025 ROADS'||!Array.isArray(raw.features)||raw.features.length>500000)return null;localRoads=raw.features;}
-    const match=matchTigerRoad(localRoads!,lat,lng);if(match)await refFor(db,uid,lat,lng).set({...match,locationPolicyVersion:LOCATION_POLICY_VERSION,ownerId:uid,expiresAt:Timestamp.fromMillis(Date.now()+15*60_000)});return match;
+    const match=matchTigerRoad(localRoads!,lat,lng);if(match)await saveRoadProof(db,uid,lat,lng,match);return match;
   }catch{return null;}
 }
 export async function confirmRoad(db:Firestore,uid:string,lat:number,lng:number,street:unknown,source:unknown,observedIndependently:unknown=false) {

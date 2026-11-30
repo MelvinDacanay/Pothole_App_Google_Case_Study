@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { FriendSearchUser, useFriends } from '../hooks/useSocial';
 import { compressImageForUpload, uploadImageWithRetry } from '../lib/imageUpload';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
-import { readApiJson } from '../lib/apiResponse';
+import { AccountDeletionControl } from '../components/AccountDeletionControl';
 
 interface ProfileViewProps {
   onOpenGames: () => void;
@@ -50,8 +50,6 @@ export const ProfileView: React.FC<ProfileViewProps> = () => {
   const [refresh, setRefresh] = useState(0);
   const [pending, setPending] = useState<string | null>(null);
   const [tab, setTab] = useState('Discover');
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteText, setDeleteText] = useState('');
 
   useEffect(() => {
     if (!publicProfile) return;
@@ -226,19 +224,7 @@ export const ProfileView: React.FC<ProfileViewProps> = () => {
           {privateAccount && <label className="flex min-h-11 items-center justify-between gap-4">In-app notifications<input type="checkbox" className="h-5 w-5 accent-[#17231d]" checked={privateAccount.notificationsEnabled} onChange={(e) => void perform('notifications', () => updateNotificationsPref(e.target.checked), 'Notification preference updated.')} disabled={pending !== null} /></label>}
           <button onClick={() => void perform('signout', signOut, 'Signed out.')} className={`${button} inline-flex items-center gap-2 border border-[#c8c5b9]`}><LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />Sign out</button>
           <div className="border-t border-[#ded9ca] pt-5">
-            {!deleteOpen ? <button onClick={() => setDeleteOpen(true)} className={`${button} text-red-800`}>Delete account & personal data</button> : <form className="space-y-3" onSubmit={(e) => {
-              e.preventDefault();
-              void perform('delete', async () => {
-                const token = await user.getIdToken();
-                const response = await fetch('/api/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ confirmText: deleteText }) });
-                await readApiJson<{ ok: boolean }>(response);
-                await signOut();
-              }, 'Account deleted.');
-            }}>
-              <p className="text-red-800">This permanently deletes your profile, friendships, and personal records. Accepted street potholes remain anonymized.</p>
-              <label className="block space-y-2"><span>Type DELETE to confirm</span><input value={deleteText} onChange={(e) => setDeleteText(e.target.value)} className={field} /></label>
-              <div className="flex flex-wrap gap-2"><button disabled={deleteText !== 'DELETE' || pending !== null} className={`${button} bg-red-800 text-white`}>{pending === 'delete' ? 'Deleting…' : 'Permanently delete account'}</button><button type="button" onClick={() => { setDeleteOpen(false); setDeleteText(''); }} className={button}>Cancel</button></div>
-            </form>}
+            <AccountDeletionControl user={user} signOut={signOut} disabled={pending !== null && pending !== 'delete'} onBusyChange={busy => setPending(busy ? 'delete' : null)} />
           </div>
         </div>
       </details>}
