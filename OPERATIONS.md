@@ -53,3 +53,28 @@ Default media storage is Firestore; GCS migration and maintenance are opt-in, no
 6. Public access is a separate decision. Roll back only to a safe compatible revision; otherwise stop uploads/admin traffic and forward-fix. Never restore client-trusting, claim-authorizing or unredacted media paths.
 
 No deployment, billing, IAM or data changes are triggered by this runbook.
+
+## Continuous deployment preparation
+
+The CI workflow builds production containers from verified main-branch
+commits only, after application verification and credential scanning
+both succeed. Pull requests do not receive Google Cloud credentials.
+
+GitHub Actions authenticates through Workload Identity Federation
+as patchup-deploy@patchup-fff96.iam.gserviceaccount.com.
+Cloud Build executes using the dedicated patchup-build identity.
+
+The permanent approved road dataset is stored at
+gs://patchup-build-data/tiger-roads.json.
+The builder downloads it and verifies the tracked SHA-256 checksum
+before building. The temporary build-source bucket remains separate.
+
+Production images use full Git commit SHA tags and their immutable
+digests are recorded in the GitHub Actions summary.
+
+This first pipeline phase builds and publishes images only.
+Cloud Run deployment is not yet implemented or authorized.
+PATCHUP_DEPLOY_ENABLED must remain false during validation.
+
+Future routine deployments must preserve runtime configuration,
+secret references, IAM settings and resource limits.

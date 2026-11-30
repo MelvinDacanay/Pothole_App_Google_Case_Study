@@ -27,3 +27,14 @@ python scripts/prepare-tiger-roads.py --output data/tiger-roads.json /path/to/tl
 ```
 
 The converter refuses to overwrite existing output. Exact reproduction can depend on the Python/pyshp versions and input order; prefer the already verified artifact if bytes differ. The source ZIPs are not included. Build source uploads must explicitly include the JSON and checksum even though Git ignores the JSON. Synthetic matching checks are not real-world accuracy evidence; validate roads/intersections and ambiguous GPS points before release.
+
+## Automated production builds
+
+Cloud Build retrieves the approved artifact from
+gs://patchup-build-data/tiger-roads.json using the dedicated builder
+identity with bucket-scoped Storage Object Viewer access.
+
+Both Cloud Build and the Dockerfile verify the tracked checksum.
+The generated JSON remains excluded from Git.
+
+The permanent data bucket must not have automatic deletion rules.
