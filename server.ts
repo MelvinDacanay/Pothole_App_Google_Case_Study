@@ -1,3 +1,4 @@
+import { accountDeletionRef } from './server/accountDeletionFence.ts';
 import { hasRedaction, redactionEnabled } from './server/photoRedaction.ts';
 import { COMMUNITY_NOTIFICATION_TYPES, isCommunityNotification } from './src/lib/communityNotifications.ts';
 import { isIndependentRecord, reportsEnabled, exportRows, isNewReportGroup } from './server/locationPolicy.ts';
@@ -204,7 +205,7 @@ async function verifyBearerToken(
   req: express.Request,
   res: express.Response,
   requireVerifiedEmail = true,
-  checkRevoked = false
+  checkRevoked = true
 ): Promise<DecodedIdToken | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -221,6 +222,11 @@ async function verifyBearerToken(
     if (requireVerifiedEmail && !decoded.email_verified) {
       res.status(403).json({ error: 'Verified email required to submit road-condition records.' });
       return null;
+    }
+    if (!(req.method === 'DELETE' && req.path === '/api/account')) {
+      const db = getServerFirestore();
+      if (!db) { res.status(503).json({error:'Account status unavailable.'}); return null; }
+      if ((await accountDeletionRef(db, decoded.uid).get()).exists) { res.status(403).json({error:'Account deletion is pending. Retry account deletion.'}); return null; }
     }
     return decoded;
   } catch (err) {
@@ -400,7 +406,6 @@ async function startServer() {
     if (!decoded) return;
     res.setHeader('Cache-Control','no-store');
     const {lat,lng} = req.body || {};
-    if(req.body?.captureLocationConsent!==true){res.status(400).json({error:'Location consent required.'});return;}
     if (typeof lat !== 'number' || typeof lng !== 'number' || !isValidCoordinatePair(lat,lng)) {
       res.status(400).json({error:'Invalid latitude or longitude coordinates.'}); return;
     }
@@ -436,6 +441,8 @@ async function startServer() {
       res.status(503).json({ error: 'Server Firestore connection unavailable.' });
       return;
     }
+
+    if (!await requireAccountConsent(serverDb, decoded.uid, res)) return;
 
     try {
       // 25-meter search window (~0.00025 deg latitude; prefilter slightly wider ~0.0005 deg)
@@ -601,7 +608,7 @@ async function startServer() {
       return;
     }
 
-    if(body.captureLocationConsent!==true||body.locationConfirmed!==true){res.status(400).json({error:'Confirm the pothole location first.'});return;}
+    if(body.locationConfirmed!==true){res.status(400).json({error:'Confirm the pothole location first.'});return;}
     try {
       const existing=(await serverDb.collection('submissions').doc(submissionId).get()).data();
       const road=existing?.userId===decoded.uid&&existing.lat===lat&&existing.lng===lng?{streetName:existing.streetName,normalizedStreet:existing.normalizedStreet,formattedAddress:existing.formattedAddress,neighborhood:'',city:'Atlanta',state:'GA',postalCode:'',placeId:'',jurisdiction:existing.jurisdiction||'unknown',streetSource:existing.streetSource||'legacy'}:await confirmRoad(serverDb,decoded.uid,lat,lng,body.streetName,body.streetSource,body.observedIndependently);
@@ -1907,6 +1914,7 @@ async function startServer() {
         adminAuth: getAdminAuth(adminApp),
         uid: decoded.uid,
       });
+      if (!outcome.authDeleted) { res.status(503).json({error:'Account deletion incomplete. Retry deletion.'}); return; }
       res.json({ ok: true, ...outcome });
     } catch (err) {
       res.status(500).json({

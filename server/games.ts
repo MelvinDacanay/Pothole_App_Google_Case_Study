@@ -1,3 +1,4 @@
+import { assertAccountNotDeleting } from './accountDeletionFence.ts';
 import { FieldValue, type Firestore, type Timestamp } from 'firebase-admin/firestore';
 
 export const MINIGAME_IDS = [
@@ -166,6 +167,7 @@ export async function recordValidatedGameScore(
   const statRef = serverDb.collection('gameStats').doc(statId);
 
   return serverDb.runTransaction(async (tx) => {
+    await assertAccountNotDeleting(tx, serverDb, params.uid);
     const existingSnap = await tx.get(statRef);
     const existing = existingSnap.exists ? existingSnap.data() : undefined;
 

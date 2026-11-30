@@ -1,3 +1,4 @@
+import { assertAccountNotDeleting } from './accountDeletionFence.ts';
 import { hasRedaction } from './photoRedaction.ts';
 import { LOCATION_POLICY_VERSION, isIndependentRecord, requireIndependentSource } from './locationPolicy.ts';
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
@@ -17,6 +18,7 @@ export async function commitVerifiedSubmission(serverDb:Firestore,p:SubmissionIn
   const {uid,submissionId, mediaId, verificationId, requestedAction, targetPotholeId, lat, lng, actionType, coordinateSource, accuracyMeters, formattedAddress, streetName, normalizedStreet, neighborhood, city, state, postalCode, placeId, jurisdiction, locationUserCorrected, notes, duplicateConfidence, candidatePotholeIds}=p;
   if(!isWithinAtlantaMetro(lat,lng)||!['new_pothole','add_evidence','provisional_review'].includes(actionType)||requestedAction!==actionType)throw new Error('Invalid submission');
   return serverDb.runTransaction(async (tx) => {
+        await assertAccountNotDeleting(tx, serverDb, uid);
         const subRef = serverDb.collection('submissions').doc(submissionId);
         const existingSub = await tx.get(subRef);
         if (existingSub.exists) {

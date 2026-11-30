@@ -272,3 +272,52 @@ test('real local Firestore emulator: five independently located potholes generat
     assert.equal((await evaluateSegmentMembershipAndThreshold(db,ids[4])).reportCreated,false);
   } finally {if(prior===undefined)delete process.env.PATCHUP_LOCATION_HISTORY_AUDITED;else process.env.PATCHUP_LOCATION_HISTORY_AUDITED=prior;await db.terminate();await deleteApp(app);}
 });
+
+test('account deletion removes personal records, retains only approved privacy-processed media, and blocks stale writes', {skip: !safe ? 'Loopback emulator required.' : false}, async () => {
+  const {deleteUserAccountAndPersonalData}=await import('../server/account.ts');
+  const {accountDeletionRef}=await import('../server/accountDeletionFence.ts');
+  const {saveAccountConsent}=await import('../server/consent.ts');
+  const {PHOTO_PRIVACY_VERSION}=await import('../server/photoPrivacy.ts');
+  const id=randomUUID().replaceAll('-',''),uid=`u_${id}`,other=`o_${id}`;
+  const app=initializeApp({projectId:'demo-patchup-verification'},`delete-${id}`),db=getFirestore(app);
+  const clientApp=initClientApp({projectId:'demo-patchup-verification',apiKey:'fake-key'},`delete-client-${id}`),clientDb=getClientFirestore(clientApp);
+  const [h,port]=host.split(':');connectFirestoreEmulator(clientDb,h,Number(port),{mockUserToken:{sub:uid,email:'test@example.test',email_verified:true}});
+  const med=`med_${id}`,bad=`med_bad_${id}`,pot=`pot_${id}`,sub=`sub_${id}`,pair=[uid,other].sort().join('__');
+  const hash='a'.repeat(64);let fail=true;
+  const auth={deleteUser:async (target:string)=>{assert.equal(target,uid);if(fail)throw new Error('synthetic Auth failure');}} as unknown as import('firebase-admin/auth').Auth;
+  try {
+    await Promise.all([
+      db.doc(`users/${uid}`).set({uid,username:'tester',displayName:'Tester'}),
+      db.doc(`admins/${uid}`).set({uid}),
+      db.doc(`activityFeed/${id}`).set({actorUid:uid,actorUsername:'tester'}),
+      db.doc(`friendships/${pair}`).set({participantUids:[uid,other]}),
+      db.doc(`notifications/${other}/items/${id}`).set({uid:other,type:'friend_request',relatedId:pair,body:'@tester'}),
+      db.doc(`potholes/${pot}`).set({primaryContributorUid:uid,primaryMediaId:med,status:'accepted',verificationStatus:'accepted',lat:33.75,lng:-84.39,streetName:'Example St',streetSource:'user_observed',locationPolicyVersion:'independent-v1'}),
+      db.doc(`submissions/${sub}`).set({userId:uid,potholeId:pot,mediaId:med,duplicateStatus:'distinct',notes:'private',lat:33.75,lng:-84.39}),
+      db.doc(`mediaObjects/${med}`).set({ownerId:uid,state:'ready',contentType:'image/jpeg',sanitizerVersion:SANITIZER_VERSION,privacyVersion:PHOTO_PRIVACY_VERSION,imageHash:hash,...redactionFields(hash)}),
+      db.doc(`mediaObjects/${bad}`).set({ownerId:uid,state:'ready',contentType:'image/jpeg'}),
+    ]);
+    const {serverTimestamp}=await import('firebase/firestore');
+    const accountRef=clientDoc(clientDb,'users',uid,'private','account');
+    const accountData=()=>({uid,email:'test@example.test',notificationsEnabled:true,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+    // Positive control: the exact client create must work before the fence exists.
+    await clientSetDoc(accountRef,accountData());
+    assert.equal((await db.doc(`users/${uid}/private/account`).get()).exists,true);
+    await saveAccountConsent(db,uid);
+    await assert.rejects(deleteUserAccountAndPersonalData({serverDb:db,adminAuth:auth,uid}),/Authentication account deletion failed/);
+    assert.equal((await accountDeletionRef(db,uid).get()).exists,true);
+    await assert.rejects(saveAccountConsent(db,uid),/deletion/);
+    assert.equal((await db.doc(`accountDeletionLocks/${uid}`).get()).exists,true);
+    assert.equal((await db.doc(`users/${uid}/private/account`).get()).exists,false);
+    await assert.rejects(clientSetDoc(accountRef,accountData()),(e:{code?:string})=>e.code==='permission-denied');
+    await assert.rejects(clientSetDoc(clientDoc(clientDb,'users',uid),{uid,username:'tester',displayName:'Tester',joinedAt:serverTimestamp(),updatedAt:serverTimestamp(),distinctPotholeCount:0,evidenceCount:0,unlockedBadgesCount:0,showOnLeaderboard:true,shareNeighborhood:true}),(e:{code?:string})=>e.code==='permission-denied');
+    fail=false;
+    assert.equal((await deleteUserAccountAndPersonalData({serverDb:db,adminAuth:auth,uid})).authDeleted,true);
+    assert.ok((await db.doc(`accountDeletionLocks/${uid}`).get()).data()?.expiresAt);
+    await assert.rejects(clientSetDoc(accountRef,accountData()),(e:{code?:string})=>e.code==='permission-denied');
+    for(const path of [`users/${uid}`,`users/${uid}/private/account`,`users/${uid}/private/consent`,`admins/${uid}`,`activityFeed/${id}`,`friendships/${pair}`,`notifications/${other}/items/${id}`,`mediaObjects/${bad}`]) assert.equal((await db.doc(path).get()).exists,false,path);
+    assert.equal((await db.doc(`mediaObjects/${med}`).get()).data()?.ownerId,'deleted_contributor');
+    assert.equal((await db.doc(`potholes/${pot}`).get()).data()?.lat,33.75);
+    const retained=(await db.doc(`submissions/${sub}`).get()).data();assert.equal(retained?.userId,'deleted_contributor');assert.equal(retained?.notes,undefined);
+  } finally {await deleteClientApp(clientApp);await db.terminate();await deleteApp(app);}
+});

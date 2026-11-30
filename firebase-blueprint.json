@@ -1530,12 +1530,9 @@
     },
     "AccountConsent": {
       "type": "object",
-      "description": "Server-owned versioned consent. Current version requires adult self-attestation, AI/processing consent and terms acceptance; older records require renewal.",
+      "description": "Server-owned versioned consent. Current version requires adult self-attestation and acceptance of the terms and privacy notice, including photo and location processing; older records require renewal.",
       "properties": {
         "ageConfirmed": {
-          "type": "boolean"
-        },
-        "aiConsent": {
           "type": "boolean"
         },
         "version": {
@@ -1551,7 +1548,6 @@
       },
       "required": [
         "ageConfirmed",
-        "aiConsent",
         "termsAccepted",
         "version",
         "acceptedAt"

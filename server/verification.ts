@@ -1,3 +1,4 @@
+import { assertAccountNotDeleting } from './accountDeletionFence.ts';
 import { aiBudgetWindows, budgetAvailable, APPROVED_GEMINI_MODEL } from './aiBudget.ts';
 import { randomUUID } from 'node:crypto';
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
@@ -34,6 +35,7 @@ export async function verifyImage(db: Firestore, p: {uid:string; mediaId:string;
   };
   const persist=(tx:FirebaseFirestore.Transaction,v:VerificationRecord)=>tx.set(ref,{...v,updatedAt:FieldValue.serverTimestamp(),expiresAt:Timestamp.fromMillis(v.expiresAtMs)});
   const reserved=await db.runTransaction(async tx=>{
+    await assertAccountNotDeleting(tx, db, p.uid);
     const [old,cache,claim,...budgets]=await Promise.all([tx.get(ref),tx.get(cacheRef),tx.get(db.collection('imageClaims').doc(prepared.contentHash)),...budgetRefs.map(r=>tx.get(r)),tx.get(circuitRef)]);
     if(claim.exists) throw new Error('This photo was already submitted.');
     const existing=old.data() as VerificationRecord|undefined;
@@ -61,6 +63,7 @@ export async function verifyImage(db: Firestore, p: {uid:string; mediaId:string;
   try {result=await provider.classify({bytes:prepared.bytes,mime:prepared.mime,model,redactedImageHash:p.redactedImageHash});if(result.ok) result={...result,observation:validateObservation(result.observation)};} catch {result={ok:false,failure:'invalid_response'};}
   const done=Date.now(), v=makeRecord(result,done);
   return db.runTransaction(async tx=>{
+    await assertAccountNotDeleting(tx, db, p.uid);
     const [cache,old,circuit]=await Promise.all([tx.get(cacheRef),tx.get(ref),tx.get(circuitRef)]);
     if(cache.data()?.lease!==lease || old.data()?.consumedSubmissionId || old.data()?.verificationState!=='pending') throw new Error('Image check superseded. Retry shortly.');
     const failures=result.ok?0:Number(circuit.data()?.failures||0)+1;

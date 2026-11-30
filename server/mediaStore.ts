@@ -1,3 +1,4 @@
+import { assertAccountNotDeleting } from './accountDeletionFence.ts';
 import { hasRedaction, redactWithGoogle, redactionFields, type PhotoRedactor } from './photoRedaction.ts';
 import { getApps } from 'firebase-admin/app';
 import { getStorage } from 'firebase-admin/storage';
@@ -118,6 +119,7 @@ export async function storeSanitizedUpload(db:Firestore,p:{uid:string;mediaId:st
   const caps=[boundedInt(process.env.PATCHUP_UPLOAD_USER_DAILY_LIMIT,10,1000),boundedInt(process.env.PATCHUP_UPLOAD_DAILY_LIMIT,100,10000),boundedInt(process.env.PATCHUP_UPLOAD_MONTHLY_LIMIT,1000,100000),boundedInt(process.env.PATCHUP_MEDIA_MAX_NEW_BYTES,storageBackend==='gcs'?3_000_000_000:250_000_000,4_000_000_000)];
   const record={...fields,...(isPothole?redactionFields(clean.imageHash):{}),mediaId:p.mediaId,ownerId:p.uid,privacyVersion:PHOTO_PRIVACY_VERSION,uploadRequestHash:requestHash,sourceContentHash:prepareImage(p.bytes,p.mime).contentHash,storageBackend,createdAt:FieldValue.serverTimestamp(),cleanupAfter:Timestamp.fromMillis(now+DAY)};
   const reservation=await db.runTransaction(async tx=>{
+    await assertAccountNotDeleting(tx, db, p.uid);
     const [old,retired,...q]=await Promise.all([tx.get(ref),tx.get(db.collection('mediaRetired').doc(p.mediaId)),...quotaRefs.map(r=>tx.get(r))]);
     if(retired.exists)throw new Error('Photo expired. Select it again.');
     if(old.exists){const m=old.data()!;if(isPothole&&!hasRedaction(m))throw new Error('Select the photo again for privacy protection.');if(m.ownerId!==p.uid||m.uploadRequestHash!==requestHash||m.imageHash!==clean.imageHash||m.storageBackend!==storageBackend)throw new Error('Photo ID already used.');if(canonical(m))return {done:true,m};if(m.state!=='pending'||Number(m.cleanupAfter?.toMillis?.()||0)<=now)throw new Error('Photo upload expired.');return {done:false,m};}
@@ -129,6 +131,7 @@ export async function storeSanitizedUpload(db:Firestore,p:{uid:string;mediaId:st
   if(reservation.done)return uploadResult(p.mediaId,reservation.m);
   const objects=await saveCloudPair(p.mediaId,clean);
   await db.runTransaction(async tx=>{
+    await assertAccountNotDeleting(tx, db, p.uid);
     const [current,retired]=await Promise.all([tx.get(ref),tx.get(db.collection('mediaRetired').doc(p.mediaId))]);const m=current.data();
     if(retired.exists||!m||m.ownerId!==p.uid||m.imageHash!==clean.imageHash||m.uploadRequestHash!==requestHash)throw new Error('Photo upload expired.');
     if(!canonical(m))tx.update(ref,{...objects,state:'ready'});
