@@ -118,3 +118,99 @@ jobs:
             -v "$PWD:/repo:ro" \
             ghcr.io/gitleaks/gitleaks:v8.24.2 \
             dir /repo --redact
+
+  production-build:
+    name: Production Container Build
+    needs: [verify, secrets]
+
+    if: >-
+      github.repository == 'MelvinDacanay/Pothole_App_Google_Case_Study' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch')
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout verified source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build and publish production container
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          REGION: ${{ vars.GCP_REGION }}
+          BUILDER: ${{ vars.GCP_BUILD_SERVICE_ACCOUNT }}
+          DATA_BUCKET: ${{ vars.GCP_BUILD_DATA_BUCKET }}
+          SOURCE_BUCKET: ${{ vars.GCP_BUILD_SOURCE_BUCKET }}
+          ARTIFACT_REPO: ${{ vars.GCP_ARTIFACT_REPOSITORY }}
+          FIREBASE_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          MAPS_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          : "${PROJECT:?Missing project}"
+          : "${REGION:?Missing region}"
+          : "${BUILDER:?Missing builder}"
+          : "${DATA_BUCKET:?Missing dataset bucket}"
+          : "${SOURCE_BUCKET:?Missing staging bucket}"
+          : "${ARTIFACT_REPO:?Missing artifact repository}"
+          : "${FIREBASE_KEY:?Missing Firebase browser key}"
+          : "${MAPS_KEY:?Missing Maps browser key}"
+
+          IMAGE="${REGION}-docker.pkg.dev/${PROJECT}/${ARTIFACT_REPO}/patchup:${GITHUB_SHA}"
+
+          FILE_LIST="$(mktemp)"
+          trap 'rm -f "$FILE_LIST"' EXIT
+
+          gcloud meta list-files-for-upload > "$FILE_LIST"
+
+          grep -qx 'data/tiger-roads.sha256' "$FILE_LIST"
+          grep -qx 'Dockerfile' "$FILE_LIST"
+
+          if grep -Ei \
+            '(^|/)(\.git(/|$)|\.env[^/]*|[^/]*credentials[^/]*\.json|[^/]*service[-_]account[^/]*\.json|[^/]*\.pem|[^/]*\.key)$' \
+            "$FILE_LIST"; then
+            echo "Unsafe source upload detected."
+            exit 1
+          fi
+
+          gcloud builds submit . \
+            --project="$PROJECT" \
+            --region="$REGION" \
+            --service-account="projects/${PROJECT}/serviceAccounts/${BUILDER}" \
+            --gcs-source-staging-dir="gs://${SOURCE_BUCKET}/source" \
+            --config=cloudbuild.yaml \
+            --substitutions="_IMAGE=${IMAGE},_DATA_BUCKET=${DATA_BUCKET},_FIREBASE_KEY=${FIREBASE_KEY},_MAPS_KEY=${MAPS_KEY}" \
+            --quiet
+
+          DIGEST="$(gcloud artifacts docker images describe "$IMAGE" \
+            --project="$PROJECT" \
+            --format='value(image_summary.fully_qualified_digest)')"
+
+          [[ "$DIGEST" =~ @sha256:[0-9a-f]{64}$ ]]
+
+          {
+            echo "## Production container"
+            echo ""
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Image: \`${IMAGE}\`"
+            echo "- Digest: \`${DIGEST}\`"
+            echo "- Cloud Run deployment: not performed"
+          } >> "$GITHUB_STEP_SUMMARY"

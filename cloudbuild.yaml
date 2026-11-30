@@ -1,0 +1,33 @@
+steps:
+  - id: fetch-approved-road-data
+    name: 'gcr.io/google.com/cloudsdktool/google-cloud-cli:stable'
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        mkdir -p data
+        gcloud storage cp \
+          "gs://${_DATA_BUCKET}/tiger-roads.json" \
+          data/tiger-roads.json
+        sha256sum -c data/tiger-roads.sha256
+
+  - id: build-production-container
+    name: 'gcr.io/cloud-builders/docker'
+    args:
+      - build
+      - --build-arg
+      - 'VITE_FIREBASE_API_KEY=${_FIREBASE_KEY}'
+      - --build-arg
+      - 'VITE_GOOGLE_MAPS_API_KEY=${_MAPS_KEY}'
+      - --tag
+      - '${_IMAGE}'
+      - .
+
+images:
+  - '${_IMAGE}'
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: '1200s'
