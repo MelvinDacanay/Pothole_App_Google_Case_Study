@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: patchup-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -121,6 +121,8 @@ jobs:
 
   production-build:
     name: Production Container Build
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
     needs: [verify, secrets]
 
     if: >-
@@ -152,6 +154,7 @@ jobs:
         uses: google-github-actions/setup-gcloud@v3
 
       - name: Build and publish production container
+        id: publish
         env:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
           REGION: ${{ vars.GCP_REGION }}
@@ -205,6 +208,7 @@ jobs:
             --format='value(image_summary.fully_qualified_digest)')"
 
           [[ "$DIGEST" =~ @sha256:[0-9a-f]{64}$ ]]
+          echo "image=$DIGEST" >> "$GITHUB_OUTPUT"
 
           {
             echo "## Production container"
@@ -214,3 +218,82 @@ jobs:
             echo "- Digest: \`${DIGEST}\`"
             echo "- Cloud Run deployment: not performed"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  production-deploy:
+    name: Production Cloud Run Deployment
+    needs: [production-build]
+
+    if: >-
+      github.repository == 'MelvinDacanay/Pothole_App_Google_Case_Study' &&
+      github.ref == 'refs/heads/main' &&
+      vars.PATCHUP_DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch')
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    permissions:
+      contents: read
+      id-token: write
+
+    concurrency:
+      group: patchup-production-deployment
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout verified source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Deploy verified container
+        shell: bash
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          REGION: ${{ vars.GCP_REGION }}
+          SERVICE: ${{ vars.GCP_CLOUD_RUN_SERVICE }}
+          IMAGE: ${{ needs.production-build.outputs.image }}
+          ARTIFACT_REPO: ${{ vars.GCP_ARTIFACT_REPOSITORY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          : "${PROJECT:?Missing project}"
+          : "${REGION:?Missing region}"
+          : "${SERVICE:?Missing service}"
+          : "${IMAGE:?Missing image}"
+
+          EXPECTED="${REGION}-docker.pkg.dev/${PROJECT}/${ARTIFACT_REPO}/patchup@sha256:"
+
+          [[ "$IMAGE" == "$EXPECTED"* ]]
+          [[ "$IMAGE" =~ @sha256:[0-9a-f]{64}$ ]]
+
+          MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+
+          if [[ "$MAIN_SHA" != "$GITHUB_SHA" ]]; then
+            echo "Superseded commit. Skipping deployment."
+            exit 0
+          fi
+
+          gcloud run services update "$SERVICE" \
+            --project="$PROJECT" \
+            --region="$REGION" \
+            --image="$IMAGE" \
+            --quiet
+
+          gcloud run services describe "$SERVICE" \
+            --project="$PROJECT" \
+            --region="$REGION" \
+            --format='value(status.latestReadyRevisionName,status.url)'
+
+          echo "Deployed: $IMAGE" >> "$GITHUB_STEP_SUMMARY"

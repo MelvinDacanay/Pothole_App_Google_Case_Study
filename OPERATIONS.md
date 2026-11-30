@@ -78,3 +78,17 @@ PATCHUP_DEPLOY_ENABLED must remain false during validation.
 
 Future routine deployments must preserve runtime configuration,
 secret references, IAM settings and resource limits.
+
+## Automated Cloud Run deployment
+
+The production deployment job requires a successful production
+container build and PATCHUP_DEPLOY_ENABLED=true.
+
+Only verified main-branch commits may deploy. Superseded
+commits are skipped and production deployments are serialized.
+
+The deployment identity updates the existing Cloud Run service
+using an immutable image digest. Routine deployments preserve
+runtime variables, secret references, IAM and scaling settings.
+
+Firestore rules and public access remain separately controlled.
