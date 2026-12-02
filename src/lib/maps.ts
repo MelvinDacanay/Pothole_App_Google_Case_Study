@@ -146,6 +146,7 @@ export interface PotholeSubmission {
 }
 
 export interface PublicContributorProfile {
+  university?: string;
   uid: string;
   username: string;
   displayName: string;

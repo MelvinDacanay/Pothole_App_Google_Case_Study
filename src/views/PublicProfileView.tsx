@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Loader2, MapPin, UserX } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, GraduationCap, Loader2, MapPin, UserX } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { PublicContributorProfile } from '../lib/maps';
 import { ProtectedImage } from '../components/ProtectedImage';
@@ -100,6 +100,11 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({ uid, onBac
                 {profile.displayName}
               </h1>
               <p className="text-sm text-[#6E6978] font-mono truncate">@{profile.username}</p>
+              {profile.university && (
+                <p className="text-xs text-[#536159] inline-flex items-center gap-1 mt-0.5 mr-3">
+                  <GraduationCap className="w-3 h-3 shrink-0" aria-hidden="true" /> {profile.university}
+                </p>
+              )}
               {profile.homeNeighborhood && (
                 <p className="text-xs text-[#536159] inline-flex items-center gap-1 mt-0.5">
                   <MapPin className="w-3 h-3" /> {profile.homeNeighborhood}

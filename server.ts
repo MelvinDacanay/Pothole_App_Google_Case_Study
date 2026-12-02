@@ -1948,6 +1948,7 @@ async function startServer() {
         res.status(404).json({ error: 'Profile not found.' });
         return;
       }
+      const university = (await snap.ref.collection('private').doc('account').get()).get('university');
       const joinedAt = user.joinedAt as Timestamp | undefined;
       res.json({
         profile: {
@@ -1955,6 +1956,7 @@ async function startServer() {
           username: String(user.username || ''),
           displayName: String(user.displayName || ''),
           ...(typeof user.photoURL === 'string' ? { photoURL: user.photoURL } : {}),
+          ...(typeof university === 'string' && university ? { university } : {}),
           ...(user.shareNeighborhood === true && typeof user.homeNeighborhood === 'string'
             ? { homeNeighborhood: user.homeNeighborhood }
             : {}),

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Check, LogOut, MapPin, Pencil, RefreshCw, Search, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
+import { Camera, Check, GraduationCap, LogOut, MapPin, Pencil, RefreshCw, Search, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { FriendSearchUser, useFriends } from '../hooks/useSocial';
 import { compressImageForUpload, uploadImageWithRetry } from '../lib/imageUpload';
@@ -165,6 +165,7 @@ export const ProfileView: React.FC<ProfileViewProps> = () => {
           <p className="mt-1 text-sm text-slate-600">{user ? `@${publicProfile?.username || 'patcher'}` : 'Sign in to make this space yours and meet other Patchers.'}</p>
           {publicProfile?.bio && <p className="mt-3 max-w-2xl whitespace-pre-line text-sm leading-6">{publicProfile.bio}</p>}
           <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            {privateAccount && privateAccount.uid === user?.uid && privateAccount.university && <span className="flex items-center gap-1.5 text-slate-600"><GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" />{privateAccount.university}</span>}
             {publicProfile?.shareNeighborhood && publicProfile.homeNeighborhood && <span className="flex items-center gap-1.5 text-slate-600"><MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />{publicProfile.homeNeighborhood}, Atlanta</span>}
             <span><strong>{acceptedFriends.length}</strong> friends</span>
             <span><strong>{incomingRequests.length}</strong> incoming requests</span>
