@@ -71,11 +71,48 @@ service cloud.firestore {
 
     function isValidUserPrivateAccount(data, uid) {
       return data.keys().hasAll(['uid', 'email', 'notificationsEnabled', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'notificationsEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'notificationsEnabled', 'createdAt', 'updatedAt', 'university'])
         && data.uid == uid
         && isValidId(data.uid)
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
         && data.notificationsEnabled is bool
+        && (!('university' in data) || (data.university is string && data.university in [
+          '', 'Augusta University', 'Georgia Institute of Technology',
+          'Georgia State University', 'University of Georgia', 'Georgia Southern University',
+          'Kennesaw State University', 'University of West Georgia', 'Valdosta State University',
+          'Albany State University', 'Clayton State University', 'Columbus State University',
+          'Fort Valley State University', 'Georgia College & State University', 'Georgia Southwestern State University',
+          'Middle Georgia State University', 'Savannah State University', 'University of North Georgia',
+          'Abraham Baldwin Agricultural College', 'Atlanta Metropolitan State College', 'College of Coastal Georgia',
+          'Dalton State College', 'Georgia Gwinnett College', 'Georgia Highlands College',
+          'Gordon State College', 'South Georgia State College', 'Albany Technical College',
+          'Athens Technical College', 'Atlanta Technical College', 'Augusta Technical College',
+          'Central Georgia Technical College', 'Chattahoochee Technical College', 'Coastal Pines Technical College',
+          'Columbus Technical College', 'Georgia Northwestern Technical College', 'Georgia Piedmont Technical College',
+          'Gwinnett Technical College', 'Lanier Technical College', 'North Georgia Technical College',
+          'Oconee Fall Line Technical College', 'Ogeechee Technical College', 'Savannah Technical College',
+          'South Georgia Technical College', 'Southeastern Technical College', 'Southern Crescent Technical College',
+          'Southern Regional Technical College', 'West Georgia Technical College', 'Wiregrass Georgia Technical College',
+          'Georgia Military College', 'Emory University', 'Mercer University',
+          'Savannah College of Art and Design', 'South University', 'Clark Atlanta University',
+          'Morehouse College', 'Morehouse School of Medicine', 'Spelman College',
+          'Agnes Scott College', 'Berry College', 'Brewton–Parker Christian University',
+          'College of Athens', 'Covenant College', 'Emmanuel University',
+          'Holy Spirit College', 'Morris Brown College', 'Oglethorpe University',
+          'Piedmont University', 'Reinhardt University', 'Shorter University',
+          'Wesleyan College', 'Young Harris College', 'American InterContinental University',
+          'Andersonville Theological Seminary', 'Andrew College', 'Columbia Theological Seminary',
+          'Evangeline Booth College', 'Georgia Central University', 'Gupton Jones College of Funeral Service',
+          'Helms College', 'Herzing University', 'Interdenominational Theological Center',
+          'LaGrange College', 'Life University', 'Luther Rice College & Seminary',
+          'Paine College', 'Philadelphia College of Osteopathic Medicine (Georgia Campus)', 'Point University',
+          'Reformed University', 'Savannah Christian Preparatory School', 'Thomas University',
+          'Toccoa Falls College', 'Truett McConnell University', 'Ashworth College',
+          'Atlanta Institute of Music and Media', 'Aviation Institute of Maintenance', 'Beulah Heights University',
+          'Chamberlain University', 'DeVry University', 'Fortis College',
+          'Gwinnett College', 'Interactive College of Technology', 'Lincoln Tech',
+          'Miller-Motte College', 'Strayer University', 'University of Phoenix'
+        ]))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -342,7 +379,7 @@ service cloud.firestore {
           && isValidId(uid)
           && isOwner(uid)
           && isValidUserPrivateAccount(incoming(), uid)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['notificationsEnabled', 'updatedAt'])
+          && incoming().diff(existing()).affectedKeys().hasOnly(['notificationsEnabled', 'updatedAt', 'university'])
           && incoming().uid == existing().uid
           && incoming().email == existing().email
           && incoming().createdAt == existing().createdAt

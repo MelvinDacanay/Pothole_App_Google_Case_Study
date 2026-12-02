@@ -33,6 +33,7 @@ export const ProfileView: React.FC<ProfileViewProps> = () => {
   const { acceptedFriends, incomingRequests, outgoingRequests, sendFriendRequest, respondToFriend, searchUsers, error: friendsError } = useFriends(user);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ displayName: '', username: '', homeNeighborhood: '', bio: '', showOnLeaderboard: false, shareNeighborhood: false });
+  const [university, setUniversity] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [avatarConsent,setAvatarConsent]=useState(false);
@@ -59,6 +60,7 @@ export const ProfileView: React.FC<ProfileViewProps> = () => {
       showOnLeaderboard: publicProfile.showOnLeaderboard, shareNeighborhood: publicProfile.shareNeighborhood,
     });
   }, [publicProfile]);
+  useEffect(() => { setUniversity(privateAccount?.university || ''); }, [privateAccount?.uid, privateAccount?.university]);
   useEffect(() => { if (editing) displayInput.current?.focus(); }, [editing]);
 
   useEffect(() => {
@@ -95,7 +97,7 @@ export const ProfileView: React.FC<ProfileViewProps> = () => {
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault(); setSaving(true); setError(''); setMessage('');
-    try { await updateProfile(form); setEditing(false); setMessage('Your profile is updated.'); }
+    try { await updateProfile({ ...form, university }); setEditing(false); setMessage('Your profile is updated.'); }
     catch (err) { setError(err instanceof Error ? err.message : 'Unable to save profile.'); }
     finally { setSaving(false); }
   };
@@ -185,6 +187,113 @@ export const ProfileView: React.FC<ProfileViewProps> = () => {
           <label className="space-y-2 text-sm font-semibold"><span>Display name</span><input ref={displayInput} required maxLength={64} className={field} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} /></label>
           <label className="space-y-2 text-sm font-semibold"><span>Username</span><input required pattern="[a-z0-9_]{3,32}" maxLength={32} className={field} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase() })} /><span className="block text-sm font-normal text-slate-600">3–32 lowercase letters, numbers, or underscores.</span></label>
           <label className="space-y-2 text-sm font-semibold md:col-span-2"><span>Bio</span><textarea rows={3} maxLength={160} placeholder="A little about you and your corner of the city…" className={field} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} /><span className="block text-right text-xs text-slate-600">{form.bio.length}/160</span></label>
+          <label className="space-y-2 text-sm font-semibold md:col-span-2"><span>University</span><select className={field} value={university} onChange={(e) => setUniversity(e.target.value)}>
+            <option value="">Select university</option>
+            <option value="Augusta University">Augusta University</option>
+            <option value="Georgia Institute of Technology">Georgia Institute of Technology</option>
+            <option value="Georgia State University">Georgia State University</option>
+            <option value="University of Georgia">University of Georgia</option>
+            <option value="Georgia Southern University">Georgia Southern University</option>
+            <option value="Kennesaw State University">Kennesaw State University</option>
+            <option value="University of West Georgia">University of West Georgia</option>
+            <option value="Valdosta State University">Valdosta State University</option>
+            <option value="Albany State University">Albany State University</option>
+            <option value="Clayton State University">Clayton State University</option>
+            <option value="Columbus State University">Columbus State University</option>
+            <option value="Fort Valley State University">Fort Valley State University</option>
+            <option value="Georgia College & State University">Georgia College & State University</option>
+            <option value="Georgia Southwestern State University">Georgia Southwestern State University</option>
+            <option value="Middle Georgia State University">Middle Georgia State University</option>
+            <option value="Savannah State University">Savannah State University</option>
+            <option value="University of North Georgia">University of North Georgia</option>
+            <option value="Abraham Baldwin Agricultural College">Abraham Baldwin Agricultural College</option>
+            <option value="Atlanta Metropolitan State College">Atlanta Metropolitan State College</option>
+            <option value="College of Coastal Georgia">College of Coastal Georgia</option>
+            <option value="Dalton State College">Dalton State College</option>
+            <option value="Georgia Gwinnett College">Georgia Gwinnett College</option>
+            <option value="Georgia Highlands College">Georgia Highlands College</option>
+            <option value="Gordon State College">Gordon State College</option>
+            <option value="South Georgia State College">South Georgia State College</option>
+            <option value="Albany Technical College">Albany Technical College</option>
+            <option value="Athens Technical College">Athens Technical College</option>
+            <option value="Atlanta Technical College">Atlanta Technical College</option>
+            <option value="Augusta Technical College">Augusta Technical College</option>
+            <option value="Central Georgia Technical College">Central Georgia Technical College</option>
+            <option value="Chattahoochee Technical College">Chattahoochee Technical College</option>
+            <option value="Coastal Pines Technical College">Coastal Pines Technical College</option>
+            <option value="Columbus Technical College">Columbus Technical College</option>
+            <option value="Georgia Northwestern Technical College">Georgia Northwestern Technical College</option>
+            <option value="Georgia Piedmont Technical College">Georgia Piedmont Technical College</option>
+            <option value="Gwinnett Technical College">Gwinnett Technical College</option>
+            <option value="Lanier Technical College">Lanier Technical College</option>
+            <option value="North Georgia Technical College">North Georgia Technical College</option>
+            <option value="Oconee Fall Line Technical College">Oconee Fall Line Technical College</option>
+            <option value="Ogeechee Technical College">Ogeechee Technical College</option>
+            <option value="Savannah Technical College">Savannah Technical College</option>
+            <option value="South Georgia Technical College">South Georgia Technical College</option>
+            <option value="Southeastern Technical College">Southeastern Technical College</option>
+            <option value="Southern Crescent Technical College">Southern Crescent Technical College</option>
+            <option value="Southern Regional Technical College">Southern Regional Technical College</option>
+            <option value="West Georgia Technical College">West Georgia Technical College</option>
+            <option value="Wiregrass Georgia Technical College">Wiregrass Georgia Technical College</option>
+            <option value="Georgia Military College">Georgia Military College</option>
+            <option value="Emory University">Emory University</option>
+            <option value="Mercer University">Mercer University</option>
+            <option value="Savannah College of Art and Design">Savannah College of Art and Design</option>
+            <option value="South University">South University</option>
+            <option value="Clark Atlanta University">Clark Atlanta University</option>
+            <option value="Morehouse College">Morehouse College</option>
+            <option value="Morehouse School of Medicine">Morehouse School of Medicine</option>
+            <option value="Spelman College">Spelman College</option>
+            <option value="Agnes Scott College">Agnes Scott College</option>
+            <option value="Berry College">Berry College</option>
+            <option value="Brewton–Parker Christian University">Brewton–Parker Christian University</option>
+            <option value="College of Athens">College of Athens</option>
+            <option value="Covenant College">Covenant College</option>
+            <option value="Emmanuel University">Emmanuel University</option>
+            <option value="Holy Spirit College">Holy Spirit College</option>
+            <option value="Morris Brown College">Morris Brown College</option>
+            <option value="Oglethorpe University">Oglethorpe University</option>
+            <option value="Piedmont University">Piedmont University</option>
+            <option value="Reinhardt University">Reinhardt University</option>
+            <option value="Shorter University">Shorter University</option>
+            <option value="Wesleyan College">Wesleyan College</option>
+            <option value="Young Harris College">Young Harris College</option>
+            <option value="American InterContinental University">American InterContinental University</option>
+            <option value="Andersonville Theological Seminary">Andersonville Theological Seminary</option>
+            <option value="Andrew College">Andrew College</option>
+            <option value="Columbia Theological Seminary">Columbia Theological Seminary</option>
+            <option value="Evangeline Booth College">Evangeline Booth College</option>
+            <option value="Georgia Central University">Georgia Central University</option>
+            <option value="Gupton Jones College of Funeral Service">Gupton Jones College of Funeral Service</option>
+            <option value="Helms College">Helms College</option>
+            <option value="Herzing University">Herzing University</option>
+            <option value="Interdenominational Theological Center">Interdenominational Theological Center</option>
+            <option value="LaGrange College">LaGrange College</option>
+            <option value="Life University">Life University</option>
+            <option value="Luther Rice College & Seminary">Luther Rice College & Seminary</option>
+            <option value="Paine College">Paine College</option>
+            <option value="Philadelphia College of Osteopathic Medicine (Georgia Campus)">Philadelphia College of Osteopathic Medicine (Georgia Campus)</option>
+            <option value="Point University">Point University</option>
+            <option value="Reformed University">Reformed University</option>
+            <option value="Savannah Christian Preparatory School">Savannah Christian Preparatory School</option>
+            <option value="Thomas University">Thomas University</option>
+            <option value="Toccoa Falls College">Toccoa Falls College</option>
+            <option value="Truett McConnell University">Truett McConnell University</option>
+            <option value="Ashworth College">Ashworth College</option>
+            <option value="Atlanta Institute of Music and Media">Atlanta Institute of Music and Media</option>
+            <option value="Aviation Institute of Maintenance">Aviation Institute of Maintenance</option>
+            <option value="Beulah Heights University">Beulah Heights University</option>
+            <option value="Chamberlain University">Chamberlain University</option>
+            <option value="DeVry University">DeVry University</option>
+            <option value="Fortis College">Fortis College</option>
+            <option value="Gwinnett College">Gwinnett College</option>
+            <option value="Interactive College of Technology">Interactive College of Technology</option>
+            <option value="Lincoln Tech">Lincoln Tech</option>
+            <option value="Miller-Motte College">Miller-Motte College</option>
+            <option value="Strayer University">Strayer University</option>
+            <option value="University of Phoenix">University of Phoenix</option>
+          </select></label>
           <label className="space-y-2 text-sm font-semibold md:col-span-2"><span>Atlanta neighborhood <span className="font-normal text-slate-600">(optional)</span></span><input maxLength={64} placeholder="e.g., Midtown" className={field} value={form.homeNeighborhood} onChange={(e) => setForm({ ...form, homeNeighborhood: e.target.value })} /></label>
         </div>
         {[['showOnLeaderboard', 'Show me on the leaderboard'], ['shareNeighborhood', 'Show my neighborhood publicly']].map(([key, label]) => <label key={key} className="flex min-h-11 cursor-pointer items-center justify-between gap-4 text-sm">

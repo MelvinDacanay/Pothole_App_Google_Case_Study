@@ -44,6 +44,7 @@ export interface UserPrivateAccount {
   uid: string;
   email: string;
   notificationsEnabled: boolean;
+  university?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -65,6 +66,7 @@ interface AuthContextValue {
     photoURL?: string;
     homeNeighborhood?: string;
     bio?: string;
+    university?: string;
     showOnLeaderboard?: boolean;
     shareNeighborhood?: boolean;
   }) => Promise<void>;
@@ -305,6 +307,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     photoURL?: string;
     homeNeighborhood?: string;
     bio?: string;
+    university?: string;
     showOnLeaderboard?: boolean;
     shareNeighborhood?: boolean;
   }) => {
@@ -352,7 +355,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      await updateDoc(doc(db, 'users', user.uid), payload);
+      if (typeof updates.university === 'string' && updates.university !== (privateAccount?.university || '')) {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'users', user.uid), payload);
+        batch.update(doc(db, 'users', user.uid, 'private', 'account'), {
+          university: updates.university,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+      } else {
+        await updateDoc(doc(db, 'users', user.uid), payload);
+      }
       const token = await user.getIdToken();
       await fetch('/api/profile/sync', {
         method: 'POST',
