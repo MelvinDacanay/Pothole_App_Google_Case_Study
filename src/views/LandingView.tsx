@@ -121,7 +121,7 @@ export const LandingView: React.FC = () => {
 
           <div className="cover-art">
             <img
-              src="/patchup-atlanta-hero.png"
+              src="/patchup-atlanta-hero-v1.png"
               alt="Illustrated Atlanta street scene with a skateboarder, MARTA bus, downtown skyline, and a pothole"
             />
             <div className="cover-disclaimer">
